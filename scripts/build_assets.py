@@ -621,11 +621,11 @@ GLOW = lambda m: glow_layers(m) + m
 def about():
     W = 1000
     rows = [
-        ("NAME", [[("Tony ", C["text"], True), ("(Tongning)", C["mint"], False), (" Zhang", C["text"], True)]]),
+        ("NAME", [[("Tony ", C["text"], True), ("(Tongning)", C["mint"], True), (" Zhang", C["text"], True)]]),
         ("EDU", [[("M.S. Robotics '28", C["text"], True), ("  ·  ", C["dim"], False), ("Georgia Tech", "#8FA09D", False)],
                  [("B.Sc. CompE '26", C["text"], True), ("  ·  ", C["dim"], False), ("UIUC Grainger College", "#8FA09D", False)],
                  [("B.Eng. ECE '26", C["text"], True), ("  ·  ", C["dim"], False), ("ZJU-UIUC Institute", "#8FA09D", False)]]),
-        ("FOCUS", [[("Perceptive & Compliant WBT ", C["text"], True), ("(System 0)", C["mint"], False)],
+        ("FOCUS", [[("Perceptive & Compliant WBT ", C["text"], True), ("(System 0)", C["mint"], True)],
                    [("Whole-Body Manipulation", C["text"], True), ("  ·  ", C["dim"], False), ("Multi-Agent HOI", C["text"], True)]]),
         ("CREW", [[("Cooking in ", C["text"], False), ("GT RoboRambler", C["text"], True), (" (ARCC / RoboMaster North America)", "#8FA09D", False)],
                   [("Prev. ", C["text"], False), ("ZJUI Meta", C["text"], True), (" (RMU / RoboMaster University Series)", "#8FA09D", False)]]),
