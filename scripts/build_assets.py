@@ -5,6 +5,7 @@ Run from anywhere: python3 scripts/build_assets.py
 Needs Pillow and the Noto Sans CJK Bold font (only for the pixel name glyphs).
 """
 import math
+import re
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
@@ -306,6 +307,13 @@ def banner():
 
     # ---------- class bindings
     css.append(f".bDots{{animation:kDots {B} linear forwards}}")
+    # the streak filter is only attached while it is visibly doing something: WebKit renders any
+    # filtered subtree at 1x, which would blur the whole banner on hi-dpi screens if left on
+    css.append(f"@keyframes hxBoot{{0%,{pct(.95)}{{filter:url(#hx)}}{pct(.96)},{pct(2.39)}{{filter:none}}{pct(2.4)},{pct(2.75)}{{filter:url(#hx)}}"
+               f"{pct(2.76)},{pct(5.25)}{{filter:none}}{pct(5.3)},{pct(7.75)}{{filter:url(#hx)}}{pct(7.76)},100%{{filter:none}}}}"
+               "@keyframes hxLoop{0%,34.9%,38.1%,81.9%,89.1%,100%{filter:none}35%,38%{filter:url(#hx)}82%,89%{filter:url(#hx)}}"
+               f".hxf{{filter:none;animation:hxBoot {B} steps(1) forwards, hxLoop 7s steps(1) {L}}}"
+               "@media (prefers-reduced-motion:reduce){.hxf{filter:none!important}}")
     css.append(f".bDraw{{stroke-dasharray:1;stroke-dashoffset:0;animation:kDraw {B} linear forwards}}")
     css.append(f".bDraw2{{stroke-dasharray:1;stroke-dashoffset:0;animation:kDraw2 {B} linear forwards}}")
     css.append(f".bBar{{transform-origin:left;animation:kBar {B} steps(1) forwards}}.bBarS{{transform-origin:left;animation:kBar {B} linear forwards}}")
@@ -345,7 +353,7 @@ def banner():
              f'<clipPath id="scopeclip"><rect x="352" y="248" width="560" height="52"/></clipPath>'
              + streak_filter(BOOT / SPEED) + '</defs>')
     p.append(f'<rect width="{W}" height="{H}" rx="14" fill="{C["bg"]}"/>')
-    p.append(f'<g filter="url(#hx)"><rect width="{W}" height="{H}" fill="none"/>')
+    p.append(f'<g class="hxf"><rect width="{W}" height="{H}" fill="none"/>')
     p.append(f'<rect class="bDots" width="{W}" height="{H}" rx="14" fill="url(#dots)"/>')
 
     # ---- left stage
@@ -517,7 +525,7 @@ BOOT_S = 8.0 / 3.0
 POWER_ON = 6.4 / 3.0          # banner panels light up here
 
 
-def glow_filter(fid, base=2.2, alpha=1.3):
+def _unused_glow_filter(fid, base=2.2, alpha=1.3):
     b = f"{BOOT_S:.3f}s"
     return (
         f'<filter id="{fid}" x="-8%" y="-60%" width="116%" height="220%" color-interpolation-filters="sRGB">'
@@ -530,6 +538,40 @@ def glow_filter(fid, base=2.2, alpha=1.3):
         f'<feComponentTransfer in="b" result="bb"><feFuncA type="linear" slope="{alpha}"/></feComponentTransfer>'
         '<feMerge><feMergeNode in="bb"/><feMergeNode in="SourceGraphic"/></feMerge></filter>'
     )
+
+
+def glow_layers(markup):
+    """Two soft halo copies (wide + narrow stroke) of the given elements, drawn behind them.
+
+    The copies keep each element's own colour: every fill becomes a stroke of that colour.
+    Stroke width / opacity come from the .gA/.gB groups, which CSS animates in step with the
+    banner. This stays crisp everywhere, unlike feGaussianBlur under WebKit."""
+    def halo(m):
+        m = re.sub(r'stroke-width="[^"]*"', "", m)
+        m = re.sub(r'stroke-opacity="[^"]*"', "", m)
+        m = re.sub(r'(<(?:text|tspan|rect|path|circle)\b[^>]*?)\sfill="(#[0-9A-Fa-f]{3,8})"', r'\1 fill="none" stroke="\2"', m)
+        m = re.sub(r'class="[^"]*"', "", m)
+        return m
+    h = halo(markup)
+    return f'<g class="gA">{h}</g><g class="gB">{h}</g><g class="gC">{h}</g>'
+
+
+def glow_css():
+    t = lambda x: f"{100 * x / BOOT_S:.2f}%"
+    on = POWER_ON
+    base = {"gA": (9, .045), "gB": (5.5, .07), "gC": (2.4, .12)}
+    small = {"gA": (11, .06), "gB": (6.5, .09), "gC": (2.8, .15)}
+    big = {"gA": (13, .08), "gB": (8, .11), "gC": (3.2, .18)}
+    out = [".gA,.gB,.gC{stroke-linejoin:round;stroke-linecap:round}"]
+    for k in base:
+        bw, bo = base[k]; sw, so = small[k]; gw, go = big[k]
+        st = lambda w, o: f"{{stroke-width:{w}px;stroke-opacity:{o}}}"
+        out.append(f".{k}{{stroke-width:{bw}px;stroke-opacity:{bo}}}")
+        out.append(f"@keyframes {k}b{{0%,{t(on)}{st(bw, bo)}{t(on + .02)}{st(gw * 1.2, go * 1.2)}{t(on + .3)},100%{st(bw, bo)}}}")
+        out.append(f"@keyframes {k}l{{0%,34.9%,38.1%,81.9%,89.1%,100%{st(bw, bo)}35%,38%{st(sw, so)}82%,89%{st(gw, go)}}}")
+        out.append(f".{k}{{animation:{k}b {BOOT_S:.3f}s steps(1), {k}l 7s steps(1) {BOOT_S:.3f}s infinite}}")
+    out.append("@media (prefers-reduced-motion:reduce){.gA,.gB,.gC{animation:none!important}}")
+    return "".join(out)
 
 
 def power_css():
@@ -548,23 +590,27 @@ def power_css():
 # ------------------------------------------------------------------ section header
 def header(name, idx, title, sub, sub_color="#8FA09D", sub_bold=False):
     W, H = 1000, 54
+    body = "".join([
+        f'<rect x="0" y="8" width="6" height="38" fill="{C["red"]}"/>',
+        f'<text x="22" y="33" class="mono" font-size="15" font-weight="700" fill="{C["red"]}">{idx}</text>',
+        f'<text x="52" y="33" class="mono" font-size="15" font-weight="700" letter-spacing="6" fill="{C["mint"]}">{title}</text>',
+        f'<text x="{W - 150}" y="32" class="mono" font-size="{12 if sub_bold else 11}" font-weight="{700 if sub_bold else 400}" letter-spacing="{1.5 if sub_bold else 0}" fill="{sub_color}" text-anchor="end">{sub}</text>',
+        dashes(W - 140, 25, 110, C["yellow"], flip=True),
+    ])
     p = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" aria-label="{title}">',
          f"<style>.mono{{font-family:{MONO}}}@keyframes blink{{0%,49%{{opacity:1}}50%,100%{{opacity:0}}}}.b{{animation:blink 1.1s steps(1) infinite}}"
-         + power_css() + "@media (prefers-reduced-motion:reduce){*{animation:none!important}}</style>",
-         f"<defs>{glow_filter('gl', 2.0, 1.25)}</defs>",
+         + power_css() + glow_css() + "@media (prefers-reduced-motion:reduce){*{animation:none!important}}</style>",
          f'<rect x="0" y="8" width="{W}" height="38" rx="6" fill="{C["bg"]}"/>',
-         f'<g class="pw"><g class="pf" filter="url(#gl)">',
-         f'<rect x="0" y="8" width="6" height="38" fill="{C["red"]}"/>',
-         f'<text x="22" y="33" class="mono" font-size="15" font-weight="700" fill="{C["red"]}">{idx}</text>',
-         f'<text x="52" y="33" class="mono" font-size="15" font-weight="700" letter-spacing="6" fill="{C["mint"]}">{title}</text>',
-         f'<text x="{W - 150}" y="32" class="mono" font-size="{12 if sub_bold else 11}" font-weight="{700 if sub_bold else 400}" letter-spacing="{1.5 if sub_bold else 0}" fill="{sub_color}" text-anchor="end">{sub}</text>',
-         dashes(W - 140, 25, 110, C["yellow"], flip=True),
+         '<g class="pw">', glow_layers(body), body,
          f'<rect class="b" x="{W - 22}" y="23" width="7" height="8" fill="{C["red"]}"/>',
-         "</g></g></svg>"]
+         "</g></svg>"]
     write(name, "\n".join(p))
 
 
 # ------------------------------------------------------------------ about card
+GLOW = lambda m: glow_layers(m) + m
+
+
 def about():
     W = 1000
     rows = [
@@ -584,22 +630,22 @@ def about():
          "<title id=\"t\">About: Tony (Tongning) Zhang. M.S. in Robotics '28, Georgia Institute of Technology; B.Sc. in Computer Engineering '26, University of Illinois at Urbana-Champaign; B.Eng. in Electrical and Computer Engineering '26, Zhejiang University. Focus: perceptive and compliant whole-body tracking (System 0), "
          "whole-body manipulation, multi-agent human-object interaction. Teams: GT RoboRambler (ARCC / RoboMaster North America), "
          "previously ZJUI Meta (RMU / RoboMaster University Series).</title>",
-         f"<style>.mono{{font-family:{MONO}}}.sans{{font-family:{SANS}}}" + power_css() + "</style>",
-         f"<defs>{glow_filter('gl', 2.0, 1.25)}{glow_filter('gs', 1.3, .85)}</defs>",
+         f"<style>.mono{{font-family:{MONO}}}.sans{{font-family:{SANS}}}" + power_css() + glow_css()
+         + "</style>",
          f'<rect width="{W}" height="{H}" rx="12" fill="{C["bg"]}"/>',
          f'<rect x="150" y="16" width="{W - 300}" height="{H - 32}" fill="{C["teal"]}" opacity=".35"/>',
          '<g class="pw"><g class="pf">',
-         f'<g filter="url(#gl)">{bracket(14, 12, W - 28, H - 24, C["line"], .8)}'
-         f'<rect x="{W - 120}" y="22" width="80" height="4" fill="{C["yellow"]}"/><rect x="{W - 134}" y="22" width="8" height="4" fill="{C["yellow"]}"/></g>',
+         GLOW(bracket(14, 12, W - 28, H - 24, C["line"], .8)
+              + f'<rect x="{W - 120}" y="22" width="80" height="4" fill="{C["yellow"]}"/><rect x="{W - 134}" y="22" width="8" height="4" fill="{C["yellow"]}"/>'),
          ]
     y = top
     for i, (label, lines) in enumerate(rows):
         p.append('<g>')
-        p.append(f'<g filter="url(#gl)"><rect x="40" y="{y - 14}" width="8" height="8" fill="{C["red"]}"/>'
-                 f'<text x="58" y="{y - 6}" class="mono" font-size="13" font-weight="700" letter-spacing="2" fill="{C["mint"]}">{label}</text></g>')
+        p.append(GLOW(f'<rect x="40" y="{y - 14}" width="8" height="8" fill="{C["red"]}"/>'
+                      f'<text x="58" y="{y - 6}" class="mono" font-size="13" font-weight="700" letter-spacing="2" fill="{C["mint"]}">{label}</text>'))
         for line in lines:
             spans = "".join(f'<tspan fill="{col}" font-weight="{700 if b else 400}">{txt.replace("&", "&amp;")}</tspan>' for txt, col, b in line)
-            p.append(f'<text x="150" y="{y - 5}" class="sans" font-size="16" xml:space="preserve" filter="url(#gs)">{spans}</text>')
+            p.append(f'<text x="150" y="{y - 5}" class="sans" font-size="16" xml:space="preserve">{spans}</text>')
             y += lh
         p.append("</g>")
         y += 10
@@ -631,29 +677,29 @@ def stack_chips():
     for label, items in STACK:
         x = 4
         lw = len(label) * cw + 20
-        rows_svg.append(f'<g filter="url(#gr)"><rect x="{x}" y="{y}" width="{lw:.0f}" height="{hgt}" fill="{C["red"]}"/>'
-                        f'<text x="{x + lw / 2:.1f}" y="{y + 17.5}" class="mono" font-size="{fs}" font-weight="700" fill="#FFF3F3" text-anchor="middle">{label}</text></g>')
+        lab = f'<rect x="{x}" y="{y}" width="{lw:.0f}" height="{hgt}" fill="{C["red"]}"/>'
+        rows_svg.append(glow_layers(lab) + lab + f'<text x="{x + lw / 2:.1f}" y="{y + 17.5}" class="mono" font-size="{fs}" font-weight="700" fill="#FFF3F3" text-anchor="middle">{label}</text>')
         x += lw + gap
         for text, icon in items:
             w = len(text) * cw + 20 + (20 if icon else 0)
             if x + w > W - 4:
                 x, y = 4 + lw + gap, y + hgt + 8
-            rows_svg.append(f'<rect x="{x:.1f}" y="{y}" width="{w:.0f}" height="{hgt}" fill="{C["teal"]}" stroke="#1E4A4C" stroke-width="1"/>')
+            frame = f'<rect x="{x:.1f}" y="{y}" width="{w:.0f}" height="{hgt}" fill="none" stroke="#2A6B6A"/>'
+            rows_svg.append(f'<rect x="{x:.1f}" y="{y}" width="{w:.0f}" height="{hgt}" fill="{C["teal"]}"/>' + '<g class="dim">' + glow_layers(frame.replace('stroke="#2A6B6A"', 'fill="#2A6B6A"').replace('fill="none" ', '')) + '</g>' + frame)
             tx = x + 10
             g = ""
             if icon:
                 g += f'<path transform="translate({tx:.1f} {y + 6}) scale({14 / 24:.4f})" d="{icon_path(icon)}" fill="{C["mint"]}"/>'
                 tx += 20
             g += f'<text x="{tx:.1f}" y="{y + 17.5}" class="mono" font-size="{fs}" fill="#D7F5EE" xml:space="preserve">{text.replace("&", "&amp;")}</text>'
-            rows_svg.append(f'<g filter="url(#gc)">{g}</g>')
+            rows_svg.append(g)
             x += w + gap
         y += hgt + 16
     H = y
     alt = "; ".join(f"{label}: " + ", ".join(t for t, _ in items) for label, items in STACK)
     p = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" aria-labelledby="t">',
          f'<title id="t">Tech stack. {alt}.</title>',
-         f"<style>.mono{{font-family:{MONO}}}" + power_css() + "</style>",
-         f"<defs>{glow_filter('gc', 1.6, 1.1)}{glow_filter('gr', 2.4, 1.2)}</defs>",
+         f"<style>.mono{{font-family:{MONO}}}" + power_css() + glow_css() + ".dim{opacity:.55}</style>",
          '<g class="pw"><g class="pf">', *rows_svg, "</g></g></svg>"]
     write("hud-stack-chips.svg", "\n".join(p))
 
