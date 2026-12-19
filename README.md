@@ -8,39 +8,7 @@
 
 <img src="assets/hud-stack.svg" width="100%" alt="02 Tech stack" />
 
-<p>
-  <img alt="LEARNING" src="https://img.shields.io/badge/LEARNING-E8202A?style=flat-square" />
-  <img alt="RL" src="https://img.shields.io/badge/RL-10272A?style=flat-square" />
-  <img alt="MuJoCo" src="https://img.shields.io/badge/MuJoCo-10272A?style=flat-square" />
-  <img alt="Isaac Lab" src="https://img.shields.io/badge/Isaac_Lab-10272A?style=flat-square&amp;logo=nvidia&amp;logoColor=5FE3C8" />
-  <img alt="Isaac Sim" src="https://img.shields.io/badge/Isaac_Sim-10272A?style=flat-square&amp;logo=nvidia&amp;logoColor=5FE3C8" />
-  <img alt="TensorRT" src="https://img.shields.io/badge/TensorRT-10272A?style=flat-square&amp;logo=nvidia&amp;logoColor=5FE3C8" />
-</p>
-<p>
-  <img alt="CODE" src="https://img.shields.io/badge/CODE-E8202A?style=flat-square" />
-  <img alt="Python" src="https://img.shields.io/badge/Python-10272A?style=flat-square&amp;logo=python&amp;logoColor=5FE3C8" />
-  <img alt="C/C++" src="https://img.shields.io/badge/C%2FC%2B%2B-10272A?style=flat-square&amp;logo=cplusplus&amp;logoColor=5FE3C8" />
-  <img alt="CUDA" src="https://img.shields.io/badge/CUDA-10272A?style=flat-square&amp;logo=nvidia&amp;logoColor=5FE3C8" />
-  <img alt="ROS 2" src="https://img.shields.io/badge/ROS_2-10272A?style=flat-square&amp;logo=ros&amp;logoColor=5FE3C8" />
-  <img alt="Linux" src="https://img.shields.io/badge/Linux-10272A?style=flat-square&amp;logo=linux&amp;logoColor=5FE3C8" />
-  <img alt="Git" src="https://img.shields.io/badge/Git-10272A?style=flat-square&amp;logo=git&amp;logoColor=5FE3C8" />
-</p>
-<p>
-  <img alt="MCU" src="https://img.shields.io/badge/MCU-E8202A?style=flat-square" />
-  <img alt="STM32" src="https://img.shields.io/badge/STM32-10272A?style=flat-square&amp;logo=stmicroelectronics&amp;logoColor=5FE3C8" />
-  <img alt="TI C2000" src="https://img.shields.io/badge/TI_C2000-10272A?style=flat-square" />
-  <img alt="FreeRTOS" src="https://img.shields.io/badge/FreeRTOS-10272A?style=flat-square" />
-  <img alt="ChibiOS" src="https://img.shields.io/badge/ChibiOS-10272A?style=flat-square" />
-</p>
-<p>
-  <img alt="SILICON" src="https://img.shields.io/badge/SILICON-E8202A?style=flat-square" />
-  <img alt="ZYNQ UltraScale+" src="https://img.shields.io/badge/ZYNQ_UltraScale%2B-10272A?style=flat-square" />
-  <img alt="Rockchip / Allwinner" src="https://img.shields.io/badge/Rockchip_%2F_Allwinner-10272A?style=flat-square" />
-  <img alt="FPGA" src="https://img.shields.io/badge/FPGA-10272A?style=flat-square&amp;logo=amd&amp;logoColor=5FE3C8" />
-  <img alt="SystemVerilog" src="https://img.shields.io/badge/SystemVerilog-10272A?style=flat-square" />
-  <img alt="PCB Design" src="https://img.shields.io/badge/PCB_Design-10272A?style=flat-square" />
-  <img alt="Cadence SPB" src="https://img.shields.io/badge/Cadence_SPB-10272A?style=flat-square" />
-</p>
+<img src="assets/hud-stack-chips.svg" width="100%" alt="Tech stack. LEARNING: RL, MuJoCo, Isaac Lab, Isaac Sim, TensorRT. CODE: Python, C/C++, CUDA, ROS 2, Linux, Git. MCU: STM32, TI C2000, FreeRTOS, ChibiOS. SILICON: ZYNQ UltraScale+, Rockchip / Allwinner, FPGA, SystemVerilog, PCB Design, Cadence SPB." />
 
 <img src="assets/hud-stats.svg" width="100%" alt="03 Activity" />
 

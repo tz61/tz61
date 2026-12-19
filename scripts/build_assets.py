@@ -510,20 +510,57 @@ def banner():
     write("hud-banner.svg", "\n".join(p))
 
 
+
+# Timeline shared with the banner: boot lasts BOOT_S, then a 7 s glitch cycle with a small burst
+# at 35-38 % and a big one at 82-89 %. The section SVGs power on and flare in step with it.
+BOOT_S = 8.0 / 3.0
+POWER_ON = 6.4 / 3.0          # banner panels light up here
+
+
+def glow_filter(fid, base=2.2, alpha=1.3):
+    b = f"{BOOT_S:.3f}s"
+    return (
+        f'<filter id="{fid}" x="-8%" y="-60%" width="116%" height="220%" color-interpolation-filters="sRGB">'
+        f'<feGaussianBlur in="SourceGraphic" stdDeviation="{base}" result="b">'
+        f'<animate attributeName="stdDeviation" begin="0s" dur="{b}" calcMode="discrete" fill="freeze" '
+        f'values="0;{base * 3.2:.1f};{base * 1.8:.1f};{base * 2.6:.1f};{base}" keyTimes="0;.8;.86;.9;.96"/>'
+        f'<animate attributeName="stdDeviation" begin="{b}" dur="7s" repeatCount="indefinite" calcMode="discrete" '
+        f'values="{base};{base * 2.3:.1f};{base};{base * 3.2:.1f};{base * 1.7:.1f};{base}" keyTimes="0;.35;.38;.82;.86;.89"/>'
+        '</feGaussianBlur>'
+        f'<feComponentTransfer in="b" result="bb"><feFuncA type="linear" slope="{alpha}"/></feComponentTransfer>'
+        '<feMerge><feMergeNode in="bb"/><feMergeNode in="SourceGraphic"/></feMerge></filter>'
+    )
+
+
+def power_css():
+    """Group class .pw: dark until the banner panels power on, a short flicker, then steady.
+    After the boot only the glow (glow_filter) follows the banner's glitch bursts."""
+    t = lambda x: f"{100 * x / BOOT_S:.2f}%"
+    on = POWER_ON
+    return (
+        f"@keyframes pwOn{{0%,{t(on - .001)}{{opacity:0}}{t(on)}{{opacity:1}}{t(on + .05)}{{opacity:.15}}"
+        f"{t(on + .1)}{{opacity:.9}}{t(on + .16)}{{opacity:.3}}{t(on + .22)},100%{{opacity:1}}}}"
+        f".pw{{animation:pwOn {BOOT_S:.3f}s steps(1) forwards}}"
+        "@media (prefers-reduced-motion:reduce){.pw{animation:none!important}}"
+    )
+
+
 # ------------------------------------------------------------------ section header
 def header(name, idx, title, sub, sub_color="#8FA09D", sub_bold=False):
     W, H = 1000, 54
     p = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" aria-label="{title}">',
          f"<style>.mono{{font-family:{MONO}}}@keyframes blink{{0%,49%{{opacity:1}}50%,100%{{opacity:0}}}}.b{{animation:blink 1.1s steps(1) infinite}}"
-         "@media (prefers-reduced-motion:reduce){*{animation:none!important}}</style>",
+         + power_css() + "@media (prefers-reduced-motion:reduce){*{animation:none!important}}</style>",
+         f"<defs>{glow_filter('gl', 2.0, 1.25)}</defs>",
          f'<rect x="0" y="8" width="{W}" height="38" rx="6" fill="{C["bg"]}"/>',
+         f'<g class="pw"><g class="pf" filter="url(#gl)">',
          f'<rect x="0" y="8" width="6" height="38" fill="{C["red"]}"/>',
          f'<text x="22" y="33" class="mono" font-size="15" font-weight="700" fill="{C["red"]}">{idx}</text>',
          f'<text x="52" y="33" class="mono" font-size="15" font-weight="700" letter-spacing="6" fill="{C["mint"]}">{title}</text>',
          f'<text x="{W - 150}" y="32" class="mono" font-size="{12 if sub_bold else 11}" font-weight="{700 if sub_bold else 400}" letter-spacing="{1.5 if sub_bold else 0}" fill="{sub_color}" text-anchor="end">{sub}</text>',
          dashes(W - 140, 25, 110, C["yellow"], flip=True),
          f'<rect class="b" x="{W - 22}" y="23" width="7" height="8" fill="{C["red"]}"/>',
-         "</svg>"]
+         "</g></g></svg>"]
     write(name, "\n".join(p))
 
 
@@ -547,33 +584,85 @@ def about():
          "<title id=\"t\">About: Tony (Tongning) Zhang. M.S. in Robotics '28, Georgia Institute of Technology; B.Sc. in Computer Engineering '26, University of Illinois at Urbana-Champaign; B.Eng. in Electrical and Computer Engineering '26, Zhejiang University. Focus: perceptive and compliant whole-body tracking (System 0), "
          "whole-body manipulation, multi-agent human-object interaction. Teams: GT RoboRambler (ARCC / RoboMaster North America), "
          "previously ZJUI Meta (RMU / RoboMaster University Series).</title>",
-         f"<style>.mono{{font-family:{MONO}}}.sans{{font-family:{SANS}}}"
-         "</style>",
+         f"<style>.mono{{font-family:{MONO}}}.sans{{font-family:{SANS}}}" + power_css() + "</style>",
+         f"<defs>{glow_filter('gl', 2.0, 1.25)}{glow_filter('gs', 1.3, .85)}</defs>",
          f'<rect width="{W}" height="{H}" rx="12" fill="{C["bg"]}"/>',
          f'<rect x="150" y="16" width="{W - 300}" height="{H - 32}" fill="{C["teal"]}" opacity=".35"/>',
-         bracket(14, 12, W - 28, H - 24, C["line"], .8),
-         f'<rect x="{W - 120}" y="22" width="80" height="4" fill="{C["yellow"]}"/><rect x="{W - 134}" y="22" width="8" height="4" fill="{C["yellow"]}"/>',
+         '<g class="pw"><g class="pf">',
+         f'<g filter="url(#gl)">{bracket(14, 12, W - 28, H - 24, C["line"], .8)}'
+         f'<rect x="{W - 120}" y="22" width="80" height="4" fill="{C["yellow"]}"/><rect x="{W - 134}" y="22" width="8" height="4" fill="{C["yellow"]}"/></g>',
          ]
     y = top
     for i, (label, lines) in enumerate(rows):
         p.append('<g>')
-        p.append(f'<rect x="40" y="{y - 14}" width="8" height="8" fill="{C["red"]}"/>')
-        p.append(f'<text x="58" y="{y - 6}" class="mono" font-size="13" font-weight="700" letter-spacing="2" fill="{C["mint"]}">{label}</text>')
+        p.append(f'<g filter="url(#gl)"><rect x="40" y="{y - 14}" width="8" height="8" fill="{C["red"]}"/>'
+                 f'<text x="58" y="{y - 6}" class="mono" font-size="13" font-weight="700" letter-spacing="2" fill="{C["mint"]}">{label}</text></g>')
         for line in lines:
             spans = "".join(f'<tspan fill="{col}" font-weight="{700 if b else 400}">{txt.replace("&", "&amp;")}</tspan>' for txt, col, b in line)
-            p.append(f'<text x="150" y="{y - 5}" class="sans" font-size="16" xml:space="preserve">{spans}</text>')
+            p.append(f'<text x="150" y="{y - 5}" class="sans" font-size="16" xml:space="preserve" filter="url(#gs)">{spans}</text>')
             y += lh
         p.append("</g>")
         y += 10
     p.append(f'<path d="M150 {H - 22}H{W - 150}" stroke="{C["dim"]}" stroke-dasharray="2 8"/>')
-    p.append("</svg>")
+    p.append("</g></g></svg>")
     write("hud-about.svg", "\n".join(p))
+
+
+
+# ------------------------------------------------------------------ tech stack chips
+ICONS = Path(__file__).resolve().parent / "icons"
+STACK = [
+    ("LEARNING", [("RL", None), ("MuJoCo", None), ("Isaac Lab", "nvidia"), ("Isaac Sim", "nvidia"), ("TensorRT", "nvidia")]),
+    ("CODE", [("Python", "python"), ("C/C++", "cplusplus"), ("CUDA", "nvidia"), ("ROS 2", "ros"), ("Linux", "linux"), ("Git", "git")]),
+    ("MCU", [("STM32", "stmicroelectronics"), ("TI C2000", None), ("FreeRTOS", None), ("ChibiOS", None)]),
+    ("SILICON", [("ZYNQ UltraScale+", None), ("Rockchip / Allwinner", None), ("FPGA", "amd"), ("SystemVerilog", None),
+                 ("PCB Design", None), ("Cadence SPB", None)]),
+]
+
+
+def icon_path(name):
+    import re
+    return re.search(r' d="([^"]+)"', (ICONS / f"{name}.svg").read_text()).group(1)
+
+
+def stack_chips():
+    W, cw, fs, hgt, gap = 1000, 7.6, 12.5, 26, 8
+    rows_svg, y = [], 14
+    for label, items in STACK:
+        x = 4
+        lw = len(label) * cw + 20
+        rows_svg.append(f'<g filter="url(#gr)"><rect x="{x}" y="{y}" width="{lw:.0f}" height="{hgt}" fill="{C["red"]}"/>'
+                        f'<text x="{x + lw / 2:.1f}" y="{y + 17.5}" class="mono" font-size="{fs}" font-weight="700" fill="#FFF3F3" text-anchor="middle">{label}</text></g>')
+        x += lw + gap
+        for text, icon in items:
+            w = len(text) * cw + 20 + (20 if icon else 0)
+            if x + w > W - 4:
+                x, y = 4 + lw + gap, y + hgt + 8
+            rows_svg.append(f'<rect x="{x:.1f}" y="{y}" width="{w:.0f}" height="{hgt}" fill="{C["teal"]}" stroke="#1E4A4C" stroke-width="1"/>')
+            tx = x + 10
+            g = ""
+            if icon:
+                g += f'<path transform="translate({tx:.1f} {y + 6}) scale({14 / 24:.4f})" d="{icon_path(icon)}" fill="{C["mint"]}"/>'
+                tx += 20
+            g += f'<text x="{tx:.1f}" y="{y + 17.5}" class="mono" font-size="{fs}" fill="#D7F5EE" xml:space="preserve">{text.replace("&", "&amp;")}</text>'
+            rows_svg.append(f'<g filter="url(#gc)">{g}</g>')
+            x += w + gap
+        y += hgt + 16
+    H = y
+    alt = "; ".join(f"{label}: " + ", ".join(t for t, _ in items) for label, items in STACK)
+    p = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" aria-labelledby="t">',
+         f'<title id="t">Tech stack. {alt}.</title>',
+         f"<style>.mono{{font-family:{MONO}}}" + power_css() + "</style>",
+         f"<defs>{glow_filter('gc', 1.6, 1.1)}{glow_filter('gr', 2.4, 1.2)}</defs>",
+         '<g class="pw"><g class="pf">', *rows_svg, "</g></g></svg>"]
+    write("hud-stack-chips.svg", "\n".join(p))
 
 
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     banner()
     about()
+    stack_chips()
     header("hud-about-h.svg", "01", "ABOUT ME", "M.S. ROBOTICS — GEORGIA TECH", C["red"], True)
     header("hud-stack.svg", "02", "TECH STACK", "learning / software / silicon")
     header("hud-stats.svg", "03", "ACTIVITY", "github.com/tz61")
