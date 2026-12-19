@@ -527,17 +527,29 @@ POWER_ON = 6.4 / 3.0          # banner panels light up here
 
 def glow_filter(fid, base=2.2, alpha=1.3):
     """Blur-only halo. It is applied to a *copy* of the glowing elements, never to the originals,
-    so WebKit's 1x rasterisation of filtered content only affects the (already soft) halo."""
+    so WebKit's 1x rasterisation of filtered content only affects the (already soft) halo.
+    Radius and strength ease in and out around the banner's glitch bursts (no hard jumps)."""
     b = f"{BOOT_S:.3f}s"
+    ease = lambda n: ";".join([".42 0 .58 1"] * n)
+    on = POWER_ON / BOOT_S
+    boot_kt = f"0;{on:.3f};{on + .07:.3f};1"
+    loop_kt = "0;.31;.36;.42;.77;.84;.93;1"
+    sd = lambda *k: ";".join(f"{base * x:.2f}" for x in k)
+    sl = lambda *k: ";".join(f"{alpha * x:.2f}" for x in k)
     return (
         f'<filter id="{fid}" x="-10%" y="-80%" width="120%" height="260%" color-interpolation-filters="sRGB">'
         f'<feGaussianBlur in="SourceGraphic" stdDeviation="{base}">'
-        f'<animate attributeName="stdDeviation" begin="0s" dur="{b}" calcMode="discrete" fill="freeze" '
-        f'values="{base};{base * 2.6:.1f};{base * 1.6:.1f};{base}" keyTimes="0;{POWER_ON / BOOT_S:.3f};{(POWER_ON + .15) / BOOT_S:.3f};{(POWER_ON + .35) / BOOT_S:.3f}"/>'
-        f'<animate attributeName="stdDeviation" begin="{b}" dur="7s" repeatCount="indefinite" calcMode="discrete" '
-        f'values="{base};{base * 1.8:.1f};{base};{base * 2.6:.1f};{base * 1.7:.1f};{base}" keyTimes="0;.35;.38;.82;.86;.89"/>'
+        f'<animate attributeName="stdDeviation" begin="0s" dur="{b}" calcMode="spline" keySplines="{ease(3)}" '
+        f'values="{sd(1, 1, 2.4, 1)}" keyTimes="{boot_kt}"/>'
+        f'<animate attributeName="stdDeviation" begin="{b}" dur="7s" repeatCount="indefinite" calcMode="spline" keySplines="{ease(7)}" '
+        f'values="{sd(1, 1, 1.7, 1, 1, 2.4, 1, 1)}" keyTimes="{loop_kt}"/>'
         '</feGaussianBlur>'
-        f'<feComponentTransfer><feFuncA type="linear" slope="{alpha}"/></feComponentTransfer></filter>'
+        f'<feComponentTransfer><feFuncA type="linear" slope="{alpha}">'
+        f'<animate attributeName="slope" begin="0s" dur="{b}" calcMode="spline" keySplines="{ease(3)}" '
+        f'values="{sl(1, 1, 1.5, 1)}" keyTimes="{boot_kt}"/>'
+        f'<animate attributeName="slope" begin="{b}" dur="7s" repeatCount="indefinite" calcMode="spline" keySplines="{ease(7)}" '
+        f'values="{sl(1, 1, 1.3, 1, 1, 1.6, 1, 1)}" keyTimes="{loop_kt}"/>'
+        '</feFuncA></feComponentTransfer></filter>'
     )
 
 
