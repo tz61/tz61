@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="288" viewBox="0 0 1000 288" role="img" aria-labelledby="t">
+<title id="t">About: Tony (Tongning) Zhang. M.S. in Robotics at Georgia Tech. Focus: perceptive and compliant whole-body tracking (System 0), whole-body manipulation, multi-agent human-object interaction. Teams: GT RoboRambler (ARCC / RoboMaster North America), previously ZJUI Meta (RMU / RoboMaster University Series). Previously UIUC Computer Engineering '26 and ZJU ECE.</title>
+<style>.mono{font-family:ui-monospace,SFMono-Regular,'JetBrains Mono',Menlo,Consolas,monospace}.sans{font-family:'Segoe UI','Helvetica Neue',Arial,'Noto Sans CJK SC','PingFang SC','Microsoft YaHei',sans-serif}</style>
+<rect width="1000" height="288" rx="12" fill="#05060A"/>
+<rect x="150" y="16" width="700" height="256" fill="#10272A" opacity=".35"/>
+<path d="M14 26V12H28 M972 12H986V26 M986 262V276H972 M28 276H14V262" fill="none" stroke="#7F8E8C" stroke-opacity="0.8" stroke-width="1.4"/>
+<rect x="880" y="22" width="80" height="4" fill="#E2C04A"/><rect x="866" y="22" width="8" height="4" fill="#E2C04A"/>
+<g>
+<rect x="40" y="26" width="8" height="8" fill="#E8202A"/>
+<text x="58" y="34" class="mono" font-size="13" font-weight="700" letter-spacing="2" fill="#5FE3C8">NAME</text>
+<text x="150" y="35" class="sans" font-size="16" xml:space="preserve"><tspan fill="#C9D2D0" font-weight="700">Tony </tspan><tspan fill="#5FE3C8" font-weight="400">(Tongning)</tspan><tspan fill="#C9D2D0" font-weight="700"> Zhang</tspan></text>
+</g>
+<g>
+<rect x="40" y="62" width="8" height="8" fill="#E8202A"/>
+<text x="58" y="70" class="mono" font-size="13" font-weight="700" letter-spacing="2" fill="#5FE3C8">EDU</text>
+<text x="150" y="71" class="sans" font-size="16" xml:space="preserve"><tspan fill="#C9D2D0" font-weight="700">M.S. in Robotics</tspan><tspan fill="#C9D2D0" font-weight="400"> @ Georgia Tech</tspan></text>
+</g>
+<g>
+<rect x="40" y="98" width="8" height="8" fill="#E8202A"/>
+<text x="58" y="106" class="mono" font-size="13" font-weight="700" letter-spacing="2" fill="#5FE3C8">FOCUS</text>
+<text x="150" y="107" class="sans" font-size="16" xml:space="preserve"><tspan fill="#C9D2D0" font-weight="700">Perceptive &amp; Compliant WBT </tspan><tspan fill="#5FE3C8" font-weight="400">(System 0)</tspan></text>
+<text x="150" y="133" class="sans" font-size="16" xml:space="preserve"><tspan fill="#C9D2D0" font-weight="700">Whole-Body Manipulation</tspan><tspan fill="#4A5856" font-weight="400">  ·  </tspan><tspan fill="#C9D2D0" font-weight="700">Multi-Agent HOI</tspan></text>
+</g>
+<g>
+<rect x="40" y="160" width="8" height="8" fill="#E8202A"/>
+<text x="58" y="168" class="mono" font-size="13" font-weight="700" letter-spacing="2" fill="#5FE3C8">CREW</text>
+<text x="150" y="169" class="sans" font-size="16" xml:space="preserve"><tspan fill="#C9D2D0" font-weight="400">Cooking in </tspan><tspan fill="#C9D2D0" font-weight="700">GT RoboRambler</tspan><tspan fill="#8FA09D" font-weight="400"> (ARCC / RoboMaster North America)</tspan></text>
+<text x="150" y="195" class="sans" font-size="16" xml:space="preserve"><tspan fill="#C9D2D0" font-weight="400">Prev. </tspan><tspan fill="#C9D2D0" font-weight="700">ZJUI Meta</tspan><tspan fill="#8FA09D" font-weight="400"> (RMU / RoboMaster University Series)</tspan></text>
+</g>
+<g>
+<rect x="40" y="222" width="8" height="8" fill="#E8202A"/>
+<text x="58" y="230" class="mono" font-size="13" font-weight="700" letter-spacing="2" fill="#5FE3C8">PREV</text>
+<text x="150" y="231" class="sans" font-size="16" xml:space="preserve"><tspan fill="#C9D2D0" font-weight="700">UIUC CompE '26</tspan><tspan fill="#4A5856" font-weight="400">  ·  </tspan><tspan fill="#C9D2D0" font-weight="700">ZJU ECE</tspan></text>
+</g>
+<path d="M150 266H850" stroke="#4A5856" stroke-dasharray="2 8"/>
+</svg>
