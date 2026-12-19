@@ -309,11 +309,16 @@ def banner():
     css.append(f".bDots{{animation:kDots {B} linear forwards}}")
     # the streak filter is only attached while it is visibly doing something: WebKit renders any
     # filtered subtree at 1x, which would blur the whole banner on hi-dpi screens if left on
-    css.append(f"@keyframes hxBoot{{0%,{pct(.95)}{{filter:url(#hx)}}{pct(.96)},{pct(2.39)}{{filter:none}}{pct(2.4)},{pct(2.75)}{{filter:url(#hx)}}"
-               f"{pct(2.76)},{pct(5.25)}{{filter:none}}{pct(5.3)},{pct(7.75)}{{filter:url(#hx)}}{pct(7.76)},100%{{filter:none}}}}"
-               "@keyframes hxLoop{0%,34.9%,38.1%,81.9%,89.1%,100%{filter:none}35%,38%{filter:url(#hx)}82%,89%{filter:url(#hx)}}"
-               f".hxf{{filter:none;animation:hxBoot {B} steps(1) forwards, hxLoop 7s steps(1) {L}}}"
-               "@media (prefers-reduced-motion:reduce){.hxf{filter:none!important}}")
+    def sw(on, off):  # opacity keyframes: `on` value inside the burst windows, `off` outside
+        return (f"0%,{pct(.95)}{{opacity:{on}}}{pct(.96)},{pct(2.39)}{{opacity:{off}}}{pct(2.4)},{pct(2.75)}{{opacity:{on}}}"
+                f"{pct(2.76)},{pct(5.25)}{{opacity:{off}}}{pct(5.3)},{pct(7.75)}{{opacity:{on}}}{pct(7.76)},100%{{opacity:{off}}}")
+    def lp(on, off):
+        return f"0%,34.9%,38.1%,81.9%,89.1%,100%{{opacity:{off}}}35%,38%{{opacity:{on}}}82%,89%{{opacity:{on}}}"
+    css.append(f"@keyframes cleanBoot{{{sw(0, 1)}}}@keyframes cleanLoop{{{lp(0, 1)}}}"
+               f"@keyframes tornBoot{{{sw(1, 0)}}}@keyframes tornLoop{{{lp(1, 0)}}}"
+               f".clean{{animation:cleanBoot {B} steps(1) forwards, cleanLoop 7s steps(1) {L}}}"
+               f".torn{{opacity:0;animation:tornBoot {B} steps(1) forwards, tornLoop 7s steps(1) {L}}}"
+               "@media (prefers-reduced-motion:reduce){.clean{opacity:1!important}.torn{opacity:0!important}}")
     css.append(f".bDraw{{stroke-dasharray:1;stroke-dashoffset:0;animation:kDraw {B} linear forwards}}")
     css.append(f".bDraw2{{stroke-dasharray:1;stroke-dashoffset:0;animation:kDraw2 {B} linear forwards}}")
     css.append(f".bBar{{transform-origin:left;animation:kBar {B} steps(1) forwards}}.bBarS{{transform-origin:left;animation:kBar {B} linear forwards}}")
@@ -353,6 +358,7 @@ def banner():
              f'<clipPath id="scopeclip"><rect x="352" y="248" width="560" height="52"/></clipPath>'
              + streak_filter(BOOT / SPEED) + '</defs>')
     p.append(f'<rect width="{W}" height="{H}" rx="14" fill="{C["bg"]}"/>')
+    scene_start = len(p) + 1
     p.append(f'<g class="hxf"><rect width="{W}" height="{H}" fill="none"/>')
     p.append(f'<rect class="bDots" width="{W}" height="{H}" rx="14" fill="url(#dots)"/>')
 
@@ -512,6 +518,13 @@ def banner():
              f'<rect x="420" y="136" width="200" height="8" fill="{R}"/><rect x="440" y="146" width="160" height="6" fill="{M}"/>'
              f'<rect x="110" y="90" width="60" height="12" fill="{Y}"/><rect x="230" y="220" width="40" height="12" fill="{Y}"/></g>')
     p.append('</g>')
+    # the whole scene is emitted twice: a clean copy shown normally and a torn (filtered) copy that
+    # is only made visible during the boot flash and the glitch bursts (plain opacity animation)
+    scene = "\n".join(p[scene_start:-1])
+    defs = "".join(re.findall(r"<defs>.*?</defs>", scene, flags=re.S))
+    scene = re.sub(r"<defs>.*?</defs>", "", scene, flags=re.S)
+    p = p[:scene_start - 1] + [f"<defs>{defs[6:-7].replace('</defs><defs>', '')}</defs>",
+                               f'<g class="clean">{scene}</g>', f'<g class="torn" filter="url(#hx)">{scene}</g>']
     p.append(f'<rect class="scan" x="0" y="0" width="{W}" height="2" fill="{M}" opacity=".07"/>')
     p.append("</svg>")
     p[3] = "<style>\n" + "\n".join(css + css_bands) + "\n</style>"
