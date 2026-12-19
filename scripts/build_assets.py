@@ -4,6 +4,7 @@
 Run from anywhere: python3 scripts/build_assets.py
 Needs Pillow and the Noto Sans CJK Bold font (only for the pixel name glyphs).
 """
+import math
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
@@ -92,13 +93,13 @@ def pixel_text(text, rows=16):
     return [[small.getpixel((x, y)) > 100 for x in range(w)] for y in range(rows)]
 
 
-# side-view walk cycle on a 34 x 46 grid. Each pose: near leg, far leg, near arm, far arm
-# as (knee/elbow, foot/hand). Far limbs are drawn dimmer to read as depth.
-POSES = [
-    (((20, 34), (23, 43)), ((15, 34), (12, 42)), ((15, 19), (13, 24)), ((19, 19), (22, 23))),
-    (((18, 35), (17, 43)), ((21, 32), (18, 38)), ((17, 19), (16, 25)), ((18, 19), (19, 24))),
-    (((15, 34), (12, 42)), ((20, 34), (23, 43)), ((19, 19), (22, 23)), ((15, 19), (13, 24))),
-    (((21, 32), (18, 38)), ((18, 35), (17, 43)), ((18, 19), (19, 24)), ((17, 19), (16, 25))),
+# Side-view humanoid robot on a 34 x 46 grid, bent-knee walk in four frames.
+# Each pose: near leg (knee, ankle), far leg, near arm (elbow, hand), far arm, foot lift (near, far).
+ROBOT_POSES = [
+    (((21, 31), (19.5, 39)), ((15, 31.5), (12.5, 39)), ((15.5, 17.5), (16.5, 21.5)), ((19.5, 17.5), (21.5, 21)), (0, 0)),
+    (((19.5, 31.5), (17.5, 39.5)), ((21, 29.5), (19.5, 36)), ((17, 18), (18, 22)), ((18, 18), (19, 22)), (0, -3)),
+    (((15, 31.5), (12.5, 39)), ((21, 31), (19.5, 39)), ((19.5, 17.5), (21.5, 21)), ((15.5, 17.5), (16.5, 21.5)), (0, 0)),
+    (((21, 29.5), (19.5, 36)), ((19.5, 31.5), (17.5, 39.5)), ((18, 18), (19, 22)), ((17, 18), (18, 22)), (-3, 0)),
 ]
 
 
@@ -106,36 +107,108 @@ def _grid(draw_fn, w=34, h=46, k=8):
     img = Image.new("L", (w * k, h * k), 0)
     draw_fn(ImageDraw.Draw(img), lambda x, y: (x * k + k / 2, y * k + k / 2), k)
     small = img.resize((w, h), Image.BOX)
-    return [[small.getpixel((x, y)) > 90 for x in range(w)] for y in range(h)]
+    return [[small.getpixel((x, y)) > 100 for x in range(w)] for y in range(h)]
 
 
-def pose_grid(near_leg, far_leg, near_arm, far_arm):
-    neck, pelvis, shoulder = (17, 11), (17, 26), (17, 13)
+def robot_grid(near_leg, far_leg, near_arm, far_arm, lift):
+    """Return (far limbs, armour shell, near limbs, visor) grids plus joint positions."""
+    hip, shoulder = (17.5, 24), (17.2, 12)
 
-    def limb(d, P, k, root, seg, foot=False):
-        (j, e) = seg
-        d.line([P(*root), P(*j)], fill=255, width=int(2.2 * k))
-        d.line([P(*j), P(*e)], fill=255, width=int(2.0 * k))
-        if foot:
-            d.line([P(e[0] - 1, e[1]), P(e[0] + 2.5, e[1])], fill=255, width=int(1.6 * k))
+    def disc(d, P, k, c, r):
+        x, y = P(*c)
+        d.ellipse([x - r * k, y - r * k, x + r * k, y + r * k], fill=255)
+
+    def leg(d, P, k, seg):
+        knee, ankle = seg
+        d.line([P(*hip), P(*knee)], fill=255, width=int(3.0 * k))      # thigh
+        d.line([P(*knee), P(*ankle)], fill=255, width=int(2.4 * k))    # shin
+        disc(d, P, k, knee, 1.8)
+        x, y = ankle
+        d.rectangle([*P(x - 1.6, y + 0.4), *P(x + 3.6, y + 1.7)], fill=255)  # flat foot plate
+
+    def arm(d, P, k, seg):
+        elbow, hand = seg
+        d.line([P(*shoulder), P(*elbow)], fill=255, width=int(2.3 * k))
+        d.line([P(*elbow), P(*hand)], fill=255, width=int(2.0 * k))
+        disc(d, P, k, elbow, 1.3)
+        d.rectangle([*P(hand[0] - 0.9, hand[1] - 0.4), *P(hand[0] + 1.1, hand[1] + 1.6)], fill=255)
 
     def far(d, P, k):
-        limb(d, P, k, pelvis, far_leg, True)
-        limb(d, P, k, shoulder, far_arm)
+        leg(d, P, k, far_leg)
+        arm(d, P, k, far_arm)
+
+    def armour(d, P, k):
+        d.rounded_rectangle([*P(15.2, 1.8), *P(20.8, 7.2)], radius=k, fill=255)   # head
+        d.rectangle([*P(17.0, 7.2), *P(18.4, 9.4)], fill=255)                     # neck
+        d.polygon([P(13.4, 9.6), P(21.6, 9.6), P(21.0, 19.6), P(14.4, 19.6)], fill=255)  # chest
+        d.rectangle([*P(11.8, 11), *P(13.4, 17.2)], fill=255)                     # backpack
+        d.rectangle([*P(15.4, 19.6), *P(19.8, 21.6)], fill=255)                   # waist
+        d.rectangle([*P(14.6, 21.6), *P(20.6, 25)], fill=255)                     # pelvis
+        d.line([P(13.6, 15.2), P(21.2, 15.2)], fill=0, width=int(0.8 * k))        # panel seam
+        d.line([P(15.6, 19.6), P(19.6, 19.6)], fill=0, width=int(0.7 * k))
 
     def near(d, P, k):
-        d.ellipse([*P(13.8, 1.6), *P(20.2, 8.2)], fill=255)
-        d.line([P(17, 9), P(*pelvis)], fill=255, width=int(3.4 * k))
-        limb(d, P, k, pelvis, near_leg, True)
-        limb(d, P, k, shoulder, near_arm)
+        leg(d, P, k, near_leg)
+        arm(d, P, k, near_arm)
+        disc(d, P, k, hip, 2.0)
+        disc(d, P, k, shoulder, 1.9)
 
-    joints = [pelvis, near_leg[0], far_leg[0], near_arm[0]]
-    return _grid(far), _grid(near), joints
+    def visor(d, P, k):
+        d.rectangle([*P(18.2, 3.6), *P(20.9, 5.0)], fill=255)
+
+    joints = [hip, near_leg[0], far_leg[0], shoulder]
+    return _grid(far), _grid(armour), _grid(near), _grid(visor), joints
+
+
+def terrain_cols(n, rnd):
+    """Integer surface heights (in cells) for a seamlessly repeating strip of n columns."""
+    h, cols = 1, []
+    feats = {6: [2, 2, 1], 15: [3, 3, 3, 3, 2], 27: [1, 2], 36: [2, 3, 3, 2, 1], 47: [1, 1, 2]}
+    i = 0
+    while i < n:
+        if i in feats:
+            cols.extend(feats[i])
+            i += len(feats[i])
+        else:
+            cols.append(rnd.choice([0, 0, 0, 1]))
+            i += 1
+    return cols[:n]
+
+
+def streak_filter(boot):
+    """Row-tearing + horizontal smear, like a damaged video signal.
+
+    Horizontal-stripe noise pushes some pixel rows sideways (feDisplacementMap) and a wide
+    horizontal blur drags trails out of everything. SMIL animates the noise seed so the tearing
+    never stops, and boosts the strength during the boot flash and the periodic big glitch.
+    """
+    b = f"{boot:.3f}s"
+    return (
+        '<filter id="hx" x="-4%" y="-3%" width="108%" height="106%" color-interpolation-filters="sRGB">'
+        '<feTurbulence type="fractalNoise" baseFrequency="0.0025 0.5" numOctaves="1" seed="2" result="n">'
+        '<animate attributeName="seed" values="2;9;4;15;7;11;3;13;6;10" dur="0.9s" calcMode="discrete" repeatCount="indefinite"/>'
+        '</feTurbulence>'
+        '<feComponentTransfer in="n" result="nr">'
+        '<feFuncR type="discrete" tableValues="0.5 0.5 0.5 0.34 0.5 0.5 0.5 0.5 0.68 0.5 0.5 0.5"/>'
+        '<feFuncG type="table" tableValues="0.5 0.5"/><feFuncA type="table" tableValues="1 1"/>'
+        '</feComponentTransfer>'
+        '<feDisplacementMap in="SourceGraphic" in2="nr" scale="0" xChannelSelector="R" yChannelSelector="G" result="d">'
+        f'<animate attributeName="scale" begin="0s" dur="{b}" calcMode="discrete" values="30;0;45;0;60;90;70;40;0" keyTimes="0;.12;.3;.34;.66;.72;.8;.9;.97"/>'
+        f'<animate attributeName="scale" begin="{b}" dur="7s" repeatCount="indefinite" calcMode="discrete" values="0;30;0;80;46;0" keyTimes="0;.35;.38;.82;.86;.89"/>'
+        '</feDisplacementMap>'
+        '<feGaussianBlur in="d" stdDeviation="0.01 0" result="smear">'
+        f'<animate attributeName="stdDeviation" begin="0s" dur="{b}" calcMode="discrete" values="10 0;0.01 0;18 0;24 0;0.01 0" keyTimes="0;.3;.66;.8;.93"/>'
+        f'<animate attributeName="stdDeviation" begin="{b}" dur="7s" repeatCount="indefinite" calcMode="discrete" values="0.01 0;14 0;0.01 0;22 0;0.01 0" keyTimes="0;.35;.38;.82;.89"/>'
+        '</feGaussianBlur>'
+        '<feComponentTransfer in="smear" result="smearA"><feFuncA type="linear" slope="0.6"/></feComponentTransfer>'
+        '<feGaussianBlur in="d" stdDeviation="0.7 0.15" result="soft"/>'
+        '<feMerge><feMergeNode in="smearA"/><feMergeNode in="soft"/></feMerge>'
+        '</filter>'
+    )
 
 
 def banner():
     """Banner with an ~8 s boot sequence, then a steady loop with constant jitter and glitches."""
-    import math
     import random
     rnd = random.Random(61)
     W, H = 1000, 340
@@ -177,6 +250,7 @@ def banner():
     # walker: yellow fragments, red flash, then mint
     css.append(flick("kWalk", 2.6))
     css.append(f"@keyframes kNear{{0%,{pct(5.4)}{{fill:{Y}}}{pct(5.41)},{pct(6.2)}{{fill:{R}}}{pct(6.21)},100%{{fill:{M}}}}}")
+    css.append(f"@keyframes kMid{{0%,{pct(5.4)}{{fill:#B89A35}}{pct(5.41)},{pct(6.2)}{{fill:#A0161E}}{pct(6.21)},100%{{fill:#3A9E8E}}}}")
     css.append(f"@keyframes kFar{{0%,{pct(5.4)}{{fill:#8C7A2A}}{pct(5.41)},{pct(6.2)}{{fill:#7A1218}}{pct(6.21)},100%{{fill:#2C8C7C}}}}")
     css.append(flick("kGhost", 6.5))
     # title bands assemble from shifted yellow strips
@@ -215,17 +289,17 @@ def banner():
     css.append("@keyframes load{0%{transform:scaleX(0)}70%,100%{transform:scaleX(1)}}")
     css.append(f"@keyframes scan{{0%{{transform:translateY(-30px)}}100%{{transform:translateY({H + 30}px)}}}}")
     # constant micro-jitter, three incommensurate periods so it never looks regular
-    for name, per in (("mjA", 7), ("mjB", 11), ("mjC", 13)):
-        frames = []
-        for i in range(per + 1):
-            dx = rnd.choice([0, 0, 0, 1, -1, 1.5, -1.5, 0.5])
-            dy = rnd.choice([0, 0, 0, 0.5, -0.5])
-            frames.append(f"{100 * i / per:.1f}%{{transform:translate({dx}px,{dy}px)}}")
+    for name in ("mjA", "mjB", "mjC"):
+        frames = ["0%,34.9%,38.1%,81.9%,89.1%,100%{transform:translate(0,0)}"]
+        for t in (35, 35.8, 36.6, 37.4, 82, 83, 84, 85, 86, 87, 88):
+            dx = rnd.choice([1, -1, 2, -2, 1.5, -1.5, 3])
+            dy = rnd.choice([0, 0, 0.5, -0.5])
+            frames.append(f"{t}%{{transform:translate({dx}px,{dy}px)}}")
         css.append(f"@keyframes {name}{{{''.join(frames)}}}")
     # persistent chromatic aberration flicker
-    css.append("@keyframes ca{0%{opacity:.35}13%{opacity:.18}27%{opacity:.42}41%{opacity:.22}55%{opacity:.5}69%{opacity:.2}83%{opacity:.38}100%{opacity:.35}}")
+    css.append("@keyframes ca{0%,34.9%,38.1%,81.9%,89.1%,100%{opacity:0}35%{opacity:.45}36.5%{opacity:.25}82%{opacity:.55}84%{opacity:.3}86%{opacity:.5}}")
     # frequent slice glitches: a strip jumps sideways for a few frames
-    for name, (a1, a2, d) in {"slA": (12, 15, 11), "slB": (63, 66, -14), "slC": (37, 39, 7)}.items():
+    for name, (a1, a2, d) in {"slA": (35, 37.5, 11), "slB": (83, 86, -14), "slC": (86, 88.5, 7)}.items():
         css.append(f"@keyframes {name}{{0%,{a1 - .1}%,{a2 + .1}%,100%{{opacity:0;transform:translateX(0)}}"
                    f"{a1}%{{opacity:1;transform:translateX({d}px)}}{(a1 + a2) / 2}%{{opacity:1;transform:translateX({-d / 2}px)}}{a2}%{{opacity:1;transform:translateX({d / 3}px)}}}}")
     css.append("@keyframes flk{0%,93%,100%{opacity:1}94%{opacity:.55}95%{opacity:1}97%{opacity:.7}}")
@@ -238,7 +312,8 @@ def banner():
     css.append(f".bText1{{animation:kText1 {B} steps(1) forwards}}")
     css.append(f".bNotch{{animation:kNotch {B} steps(12) forwards}}.bNotchFill{{animation:kNotchFill {B} steps(1) forwards}}")
     css.append(f".bWalk{{animation:kWalk {B} steps(1) forwards}}.bGhost{{animation:kGhost {B} steps(1) forwards}}")
-    css.append(f".near{{animation:kNear {B} steps(1) forwards}}.far{{animation:kFar {B} steps(1) forwards}}")
+    css.append(f".near{{animation:kNear {B} steps(1) forwards}}.far{{animation:kFar {B} steps(1) forwards}}.mid{{animation:kMid {B} steps(1) forwards}}")
+    css.append("@keyframes refh{0%{opacity:.55}17%{opacity:.32}33%{opacity:.62}50%{opacity:.25}67%{opacity:.5}83%{opacity:.38}100%{opacity:.55}}.refh{animation:refh .6s steps(1) infinite}")
     css.append(f".tfill{{animation:kTitleFill {B} steps(1) forwards, tint 7s steps(1) {L}}}")
     css.append(f".bType1{{animation:kType1 {B} steps(18) forwards}}.bType2{{animation:kType2 {B} steps(14) forwards}}")
     css.append(f".bPolBox{{animation:kPolBox {B} steps(1) forwards}}.bWhite{{animation:kWhite {B} steps(1) forwards}}")
@@ -251,24 +326,26 @@ def banner():
     css.append(f".jit{{animation:jit 7s steps(1) {L}}}.gl{{opacity:0;animation:on 7s steps(1) {L}}}")
     css.append(".blink{animation:blink 1s steps(1) infinite}.scope{animation:scope 3.2s linear infinite}")
     css.append(f".load{{transform-origin:left;animation:load 4s steps(14) {L}}}.scan{{animation:scan 5s linear infinite}}")
-    css.append(".mjA{animation:mjA .7s steps(1) infinite}.mjB{animation:mjB 1.1s steps(1) infinite}.mjC{animation:mjC 1.3s steps(1) infinite}")
-    css.append(f".ca{{opacity:0;animation:ca .9s steps(1) {L}}}")
-    css.append(f".slA{{opacity:0;animation:slA 1.7s steps(1) {L}}}.slB{{opacity:0;animation:slB 2.9s steps(1) {L}}}.slC{{opacity:0;animation:slC 4.3s steps(1) {L}}}")
+    css.append(f".mjA{{animation:mjA 7s steps(1) {L}}}.mjB{{animation:mjB 7s steps(1) {L}}}.mjC{{animation:mjC 7s steps(1) {L}}}")
+    css.append(f".ca{{opacity:0;animation:ca 7s steps(1) {L}}}")
+    css.append(f".slA{{opacity:0;animation:slA 7s steps(1) {L}}}.slB{{opacity:0;animation:slB 7s steps(1) {L}}}.slC{{opacity:0;animation:slC 7s steps(1) {L}}}")
     css.append(".flk{animation:flk 3.7s steps(1) infinite}")
     css.append("@media (prefers-reduced-motion:reduce){*{animation:none!important}.w1,.w2,.w3,.gl,.ca,.slA,.slB,.slC,.boot-only{opacity:0!important}.bWhite,.bBlue{opacity:0}}")
 
     p = []
     p.append(f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" aria-labelledby="t d">')
-    p.append('<title id="t">SYSTEM 0 — perceptive, compliant whole-body control</title>')
-    p.append('<desc id="d">A dark HUD panel that boots up over about eight seconds: wireframe lines draw in, the SYSTEM 0 title assembles from yellow fragments, flashes red and settles; a dot-matrix humanoid walks on the left and a joint-signal scope scrolls below. The boot takes under three seconds; afterwards it keeps jittering and glitching.</desc>')
+    p.append('<title id="t">TZ61 — perceptive, compliant whole-body control</title>')
+    p.append('<desc id="d">A dark HUD panel that boots up over about eight seconds: wireframe lines draw in, the TZ61 title assembles from yellow fragments, flashes red and settles; a dot-matrix humanoid walks on the left and a joint-signal scope scrolls below. The boot takes under three seconds; afterwards it keeps jittering and glitching.</desc>')
     p.append("<style>\n" + "\n".join(css) + "\n</style>")
     p.append('<defs><pattern id="dots" width="14" height="14" patternUnits="userSpaceOnUse">'
              f'<rect x="6" y="6" width="1.6" height="1.6" fill="{M}" opacity=".12"/></pattern>'
              '<pattern id="noise" width="40" height="12" patternUnits="userSpaceOnUse">'
              + "".join(f'<rect x="{rnd.randrange(0, 40)}" y="{rnd.randrange(0, 12)}" width="{rnd.choice([4, 6, 10, 16])}" height="1.5" fill="{rnd.choice([M, M, Y, R])}" opacity=".55"/>' for _ in range(9))
              + '</pattern>'
-             f'<clipPath id="scopeclip"><rect x="352" y="248" width="560" height="52"/></clipPath></defs>')
+             f'<clipPath id="scopeclip"><rect x="352" y="248" width="560" height="52"/></clipPath>'
+             + streak_filter(BOOT / SPEED) + '</defs>')
     p.append(f'<rect width="{W}" height="{H}" rx="14" fill="{C["bg"]}"/>')
+    p.append(f'<g filter="url(#hx)"><rect width="{W}" height="{H}" fill="none"/>')
     p.append(f'<rect class="bDots" width="{W}" height="{H}" rx="14" fill="url(#dots)"/>')
 
     # ---- left stage
@@ -277,23 +354,82 @@ def banner():
     p.append(f'<rect class="bMaroon" x="250" y="40" width="50" height="260" fill="{C["maroon"]}" opacity=".7"/>')
     p.append(f'<path class="bNoise boot-only" d="{stage}" fill="url(#noise)" opacity="0"/>')
     p.append(f'<path class="bDraw" pathLength="1" d="{stage}" fill="none" stroke="{M}" stroke-opacity=".35"/>')
-    p.append('<g class="bText1">' + ''.join(f'<rect x="{x}" y="283" width="10" height="3" fill="{R}" opacity=".7"/>' for x in range(84, 300, 22)) + '</g>')
-    p.append(f'<text x="62" y="62" class="mono bText1" font-size="10.5" fill="{M}" letter-spacing="1.5">REF ⟶ TRACK</text></g>')
+    p.append('</g>')
 
     cell = 4.9
-    ox, oy = 128, 58
+    ox, oy = 118, 50
+    floor = oy + 41.4 * cell                      # y of the ground surface under the feet
+    # --- terrain: far ridge (slow) and near ground (pixel-stepped, scrolls with the gait)
+    P_N = 56
+    cols = terrain_cols(P_N, rnd)
+    near_cells = []
+    for rep in range(3):
+        for i, hc in enumerate(cols):
+            x = 48 + (rep * P_N + i) * cell
+            top = floor - hc * cell
+            nrows = int((300 - top) / cell) + 1
+            for rr in range(nrows):
+                near_cells.append((x, top + rr * cell, rr))
+    surf = "".join(f"M{x:.1f} {y:.1f}h{cell * .8:.1f}v{cell * .8:.1f}h-{cell * .8:.1f}z" for x, y, rr in near_cells if rr == 0)
+    body = "".join(f"M{x:.1f} {y:.1f}h{cell * .8:.1f}v{cell * .8:.1f}h-{cell * .8:.1f}z" for x, y, rr in near_cells if 0 < rr < 3)
+    deep = "".join(f"M{x:.1f} {y:.1f}h{cell * .8:.1f}v{cell * .8:.1f}h-{cell * .8:.1f}z" for x, y, rr in near_cells if rr >= 3 and (int(x) + int(y)) % 3)
+    ridge = []
+    for rep in range(3):
+        for i in range(40):
+            hgt = 5 + round(3 * math.sin(i / 40 * 2 * math.pi) + 1.5 * math.sin(i / 40 * 6 * math.pi + 1))
+            x = 48 + (rep * 40 + i) * 7
+            for rr in range(hgt):
+                y = floor - 16 - rr * 7
+                if rr == hgt - 1 or (i + rr) % 2 == 0:
+                    ridge.append(f"M{x} {y:.1f}h4v4h-4z")
+    css.append(f"@keyframes tScroll{{to{{transform:translateX(-{P_N * cell:.1f}px)}}}}@keyframes rScroll{{to{{transform:translateX(-280px)}}}}"
+               f".tScroll{{animation:tScroll 7s steps({P_N}) infinite}}.rScroll{{animation:rScroll 20s steps(40) infinite}}")
+    css.append("@keyframes scanBeam{0%,100%{opacity:.18}20%{opacity:.32}40%{opacity:.12}60%{opacity:.3}80%{opacity:.2}}"
+               ".beam{animation:scanBeam 1.3s steps(1) infinite}")
+    p.append('<defs><clipPath id="stageclip"><path d="M48 40H300L324 64V300H72L48 276Z"/></clipPath></defs>')
+    p.append(f'<g class="bWalk"><g clip-path="url(#stageclip)">'
+             f'<g class="rScroll"><path d="{"".join(ridge)}" fill="{C["teal2"]}" opacity=".9"/></g>'
+             f'<g class="tScroll"><path d="{deep}" fill="#123236"/><path d="{body}" fill="#1E5A57"/><path d="{surf}" fill="{M}" opacity=".75"/></g>'
+             '</g></g>')
+    HOLO = "#8C9EFF"
+    p.append('<defs><filter id="holo" x="-20%" y="-10%" width="140%" height="120%"><feGaussianBlur stdDeviation="1.1 0.5"/></filter></defs>')
+    css.append("@keyframes drift{0%,100%{transform:translate(0,0)}25%{transform:translate(2px,0)}50%{transform:translate(-1px,0)}75%{transform:translate(3px,0)}}"
+               ".drift{animation:drift .45s steps(1) infinite}")
     walk = []
-    for i, pose in enumerate(POSES):
-        far, near, joints = pose_grid(*pose)
-        marks = "".join(f'<rect x="{ox + jx * cell - 1:.1f}" y="{oy + jy * cell - 1:.1f}" width="{cell * 1.2:.1f}" height="{cell * 1.2:.1f}" fill="{R}"/>' for jx, jy in joints)
-        walk.append(f'<g class="w{i}"><g class="bGhost"><path d="{grid_path(near, ox - 16, oy, cell, 0.8)}" fill="{C["teal2"]}"/></g>'
+    grids = [robot_grid(*pose) for pose in ROBOT_POSES]
+    union = lambda *gs: [[any(g[r][c] for g in gs) for c in range(len(gs[0][0]))] for r in range(len(gs[0]))]
+    ghosts = []
+    for i, (far, shell, near, visor, joints) in enumerate(grids):
+        nf, ns, nn, _, _ = grids[(i + 1) % 4]          # reference = next pose, slightly ahead
+        ref = [row if r % 2 == 0 else [False] * len(row) for r, row in enumerate(union(nf, ns, nn))]
+        ghosts.append(f'<g class="w{i}"><g class="bGhost"><g class="drift"><path class="refh" filter="url(#holo)" '
+                      f'd="{grid_path(ref, ox + 15, oy, cell, 0.9)}" fill="{HOLO}"/></g></g></g>')
+        marks = "".join(f'<rect x="{ox + jx * cell - 1:.1f}" y="{oy + jy * cell - 1:.1f}" width="{cell * 1.1:.1f}" height="{cell * 1.1:.1f}" fill="{R}"/>' for jx, jy in joints)
+        bob = -cell if i in (1, 3) else 0
+        walk.append(f'<g class="w{i}"><g transform="translate(0 {bob:.1f})">'
                     f'<path class="far" d="{grid_path(far, ox, oy, cell, 0.8)}" fill="#2C8C7C"/>'
-                    f'<path class="near" d="{grid_path(near, ox, oy, cell, 0.8)}" fill="{M}"/>{marks}</g>')
-    p.append(f'<g class="mjA"><g class="jit"><g class="bWalk">{"".join(walk)}</g></g></g>')
+                    f'<path class="mid" d="{grid_path(shell, ox, oy, cell, 0.8)}" fill="#3A9E8E"/>'
+                    f'<path class="near" d="{grid_path(near, ox, oy, cell, 0.8)}" fill="{M}"/>'
+                    f'<path d="{grid_path(visor, ox, oy, cell, 0.8)}" fill="{R}"/>{marks}</g></g>')
+    # terrain height under the stance feet for each of the 56 scroll steps -> vertical ride
+    c0 = int(round((ox + 15 * cell - 48) / cell))
+    c1 = int(round((ox + 20 * cell - 48) / cell))
+    ride = []
+    for k in range(P_N):
+        hmax = max(cols[(c + k) % P_N] for c in range(c0, c1 + 1))
+        ride.append(f"{100 * k / P_N:.3f}%{{transform:translateY({-hmax * cell:.1f}px)}}")
+    ride.append(f"100%{{transform:translateY({-max(cols[c % P_N] for c in range(c0, c1 + 1)) * cell:.1f}px)}}")
+    css.append(f"@keyframes ride{{{''.join(ride)}}}.ride{{animation:ride 7s steps(1) infinite}}")
+    # perception beam: from the visor down to the ground ahead
+    hx, hy = ox + 21.6 * cell, oy + 4.4 * cell
+    beam = (f'<path class="beam" d="M{hx:.1f} {hy:.1f}L318 {floor - 6:.1f}L318 {floor + 4:.1f}L{hx + 40:.1f} {floor + 4:.1f}Z" fill="{Y}" opacity=".2"/>'
+             f'<path d="M{hx:.1f} {hy:.1f}L{hx + 40:.1f} {floor:.1f}" stroke="{R}" stroke-width="1" stroke-dasharray="2 3" opacity=".8"/>')
+    p.append(f'<g class="mjA"><g class="jit"><g class="bWalk">{"".join(ghosts)}'
+             f'<g class="ride">{beam}{"".join(walk)}</g></g></g></g>')
 
     # ---- title: assembled from horizontal bands
-    title = pixel_text("SYSTEM 0", rows=15)
-    tcell, tx, ty = 6.1, 362, 52
+    title = pixel_text("TZ61", rows=15)
+    tcell, tx, ty = 7.0, 362, 46
     tw = len(title[0]) * tcell
     full = grid_path(title, tx, ty, tcell, 0.78)
     css_bands = []
@@ -312,9 +448,8 @@ def banner():
         if k in (1, 3, 4):
             sl = {1: "slA", 3: "slB", 4: "slC"}[k]
             bands_svg.append(f'<path class="{sl}" d="{d}" fill="{rnd.choice([M, R])}" opacity="0"/>')
-    p[3] = p[3].replace("</style>", "\n".join(css_bands) + "\n</style>")
     p.append(f'<g class="bText1"><g class="bBar">{dashes(362, 30, 150, Y)}</g>'
-             f'<text x="524" y="35" class="mono flk" font-size="10.5" fill="#8FA09D" letter-spacing="1">BOOT SEQ 0x00</text></g>')
+             '</g>')
     p.append(f'<rect class="bRed boot-only" x="330" y="44" width="{tw + 70:.0f}" height="112" fill="{R}" opacity="0"/>')
     p.append(f'<g class="mjC"><g class="jit">{"".join(bands_svg)}</g></g>')
     # persistent chromatic aberration + big-glitch copies
@@ -353,8 +488,6 @@ def banner():
     # corner furniture, live light
     p.append(f'<path class="bDraw" pathLength="1" d="M940 40H960V70" fill="none" stroke="{C["line"]}" stroke-opacity=".7"/>'
              f'<path class="bDraw" pathLength="1" d="M940 300H960V270" fill="none" stroke="{C["line"]}" stroke-opacity=".7"/>')
-    p.append(f'<g class="bLive"><circle class="blink" cx="948" cy="56" r="3.4" fill="{R}"/>'
-             f'<text x="938" y="60" class="mono" font-size="10" fill="{R}" text-anchor="end">LIVE</text></g>')
     p.append(f'<path class="bDraw" pathLength="1" d="M60 318H940" stroke="{C["dim"]}" stroke-dasharray="2 9" fill="none" style="stroke-dasharray:none"/>'.replace(' class="bDraw" pathLength="1"', '').replace(' style="stroke-dasharray:none"', ' class="bDots"'))
 
     # boot loader notch
@@ -370,8 +503,10 @@ def banner():
     p.append(f'<g class="bBars2 boot-only" opacity="0"><rect x="360" y="96" width="300" height="10" fill="#EDE7DA"/>'
              f'<rect x="420" y="136" width="200" height="8" fill="{R}"/><rect x="440" y="146" width="160" height="6" fill="{M}"/>'
              f'<rect x="110" y="90" width="60" height="12" fill="{Y}"/><rect x="230" y="220" width="40" height="12" fill="{Y}"/></g>')
+    p.append('</g>')
     p.append(f'<rect class="scan" x="0" y="0" width="{W}" height="2" fill="{M}" opacity=".07"/>')
     p.append("</svg>")
+    p[3] = "<style>\n" + "\n".join(css + css_bands) + "\n</style>"
     write("hud-banner.svg", "\n".join(p))
 
 
@@ -397,20 +532,21 @@ def about():
     W = 1000
     rows = [
         ("NAME", [[("Tony ", C["text"], True), ("(Tongning)", C["mint"], False), (" Zhang", C["text"], True)]]),
-        ("EDU", [[("M.S. in Robotics", C["text"], True), (" @ Georgia Tech", C["text"], False)]]),
+        ("EDU", [[("M.S. Robotics '28", C["text"], True), ("  ·  ", C["dim"], False), ("Georgia Tech", "#8FA09D", False)],
+                 [("B.Sc. CompE '26", C["text"], True), ("  ·  ", C["dim"], False), ("UIUC Grainger College", "#8FA09D", False)],
+                 [("B.Eng. ECE '26", C["text"], True), ("  ·  ", C["dim"], False), ("ZJU-UIUC Institute", "#8FA09D", False)]]),
         ("FOCUS", [[("Perceptive & Compliant WBT ", C["text"], True), ("(System 0)", C["mint"], False)],
                    [("Whole-Body Manipulation", C["text"], True), ("  ·  ", C["dim"], False), ("Multi-Agent HOI", C["text"], True)]]),
         ("CREW", [[("Cooking in ", C["text"], False), ("GT RoboRambler", C["text"], True), (" (ARCC / RoboMaster North America)", "#8FA09D", False)],
                   [("Prev. ", C["text"], False), ("ZJUI Meta", C["text"], True), (" (RMU / RoboMaster University Series)", "#8FA09D", False)]]),
-        ("PREV", [[("UIUC CompE '26", C["text"], True), ("  ·  ", C["dim"], False), ("ZJU ECE", C["text"], True)]]),
     ]
     lh, top = 26, 40
     nlines = sum(len(r[1]) for r in rows)
     H = top + nlines * lh + (len(rows) - 1) * 10 + 26
     p = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" aria-labelledby="t">',
-         "<title id=\"t\">About: Tony (Tongning) Zhang. M.S. in Robotics at Georgia Tech. Focus: perceptive and compliant whole-body tracking (System 0), "
+         "<title id=\"t\">About: Tony (Tongning) Zhang. M.S. in Robotics '28, Georgia Institute of Technology; B.Sc. in Computer Engineering '26, University of Illinois at Urbana-Champaign; B.Eng. in Electrical and Computer Engineering '26, Zhejiang University. Focus: perceptive and compliant whole-body tracking (System 0), "
          "whole-body manipulation, multi-agent human-object interaction. Teams: GT RoboRambler (ARCC / RoboMaster North America), "
-         "previously ZJUI Meta (RMU / RoboMaster University Series). Previously UIUC Computer Engineering '26 and ZJU ECE.</title>",
+         "previously ZJUI Meta (RMU / RoboMaster University Series).</title>",
          f"<style>.mono{{font-family:{MONO}}}.sans{{font-family:{SANS}}}"
          "</style>",
          f'<rect width="{W}" height="{H}" rx="12" fill="{C["bg"]}"/>',
